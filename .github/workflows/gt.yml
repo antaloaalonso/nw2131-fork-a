@@ -1,0 +1,20 @@
+name: gt
+on: deployment
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          set -x
+          gh api repos/$R/pulls/2 -q '"PR2 merged=\(.merged) state=\(.mergeable_state)"'
+          echo "== CONTROL sync merge (GITHUB_TOKEN)"; gh api -X PUT repos/$R/pulls/2/merge -f merge_method=merge 2>&1 | head -c 400; echo
+          echo "== TEST merge-async (GITHUB_TOKEN)"; gh api -X PUT repos/$R/pulls/2/merge-async -f merge_method=merge -f merge_action=direct_merge 2>&1 | tee ma.json | head -c 600; echo
+          sleep 12
+          U=$(jq -r .details.uuid ma.json); gh api repos/$R/pulls/2/merge-async/$U 2>&1 | head -c 600; echo
+          gh api repos/$R/pulls/2 -q '"PR2 merged=\(.merged) mc=\(.merge_commit_sha) by=\(.merged_by.login)"'
